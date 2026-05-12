@@ -16,6 +16,12 @@
       --border: #e8e0dc;
       --radius: 10px;
       --shadow: 0 2px 12px rgba(0,0,0,0.06);
+      --green: #4caf50;
+      --green-light: #c8e6c9;
+      --orange: #ff9800;
+      --orange-light: #ffe0b2;
+      --red: #ef5350;
+      --red-light: #ffcdd2;
     }
 
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -79,10 +85,38 @@
       background: var(--card);
       border-bottom: 1px solid var(--border);
       font-size: 0.85rem;
+      flex-wrap: wrap;
     }
 
     .stats span { color: var(--text-light); }
     .stats strong { color: var(--primary-dark); }
+
+    .legend {
+      display: flex;
+      gap: 1rem;
+      padding: 0.6rem 2rem;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.78rem;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .legend-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1.5px solid;
+    }
+
+    .legend-dot.confirmed { background: var(--green-light); border-color: var(--green); }
+    .legend-dot.potential { background: var(--orange-light); border-color: var(--orange); }
+    .legend-dot.empty { background: white; border-color: #999; }
 
     /* Floor plan */
     .floor-plan-container {
@@ -146,21 +180,28 @@
     }
 
     .seat:hover {
-      border-color: var(--primary);
-      background: var(--primary-light);
       transform: scale(1.1);
       z-index: 10;
       box-shadow: 0 2px 6px rgba(0,0,0,0.15);
     }
 
-    .seat.occupied {
-      background: var(--primary-light);
-      border-color: var(--primary);
-      color: var(--primary-dark);
+    .seat.status-confirmed {
+      background: var(--green-light);
+      border-color: var(--green);
+      color: #2e7d32;
       font-weight: 600;
     }
 
-    .seat.empty {
+    .seat.status-potential {
+      background: var(--orange-light);
+      border-color: var(--orange);
+      color: #e65100;
+      font-weight: 600;
+    }
+
+    .seat.status-empty {
+      background: white;
+      border-color: #999;
       color: #ccc;
     }
 
@@ -285,6 +326,20 @@
       border-color: var(--primary);
     }
 
+    .seat-item select {
+      width: 90px;
+      padding: 0.4rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .seat-item select.status-confirmed { background: var(--green-light); border-color: var(--green); }
+    .seat-item select.status-potential { background: var(--orange-light); border-color: var(--orange); }
+    .seat-item select.status-empty { background: white; }
+
     .table-name-input {
       width: 100%;
       padding: 0.5rem 0.75rem;
@@ -324,12 +379,19 @@
   <h1>💍 Table Plan <span>— Smithfield, 80 Pax</span></h1>
   <div class="header-actions">
     <span class="sync-status disconnected" id="sync-status">⏳ Connecting...</span>
-    <button class="btn btn-secondary" onclick="clearAll()">�️ Clear All</button>
-    <button class="btn btn-secondary" onclick="exportPlan()">� Export</button>
+    <button class="btn btn-secondary" onclick="clearAll()">🗑️ Clear All</button>
+    <button class="btn btn-secondary" onclick="exportPlan()">📥 Export</button>
   </div>
 </header>
 
 <div class="stats" id="stats"></div>
+
+<div class="legend">
+  <span style="color:var(--text-light); font-weight:600;">Key:</span>
+  <div class="legend-item"><div class="legend-dot confirmed"></div> Confirmed</div>
+  <div class="legend-item"><div class="legend-dot potential"></div> Potential</div>
+  <div class="legend-item"><div class="legend-dot empty"></div> Empty</div>
+</div>
 
 <div class="floor-plan-container">
   <div class="floor-plan" id="floor-plan"></div>
@@ -345,12 +407,11 @@
   <ul class="seat-list" id="seat-list"></ul>
 </div>
 
-<!-- Firebase SDK (compat version for simple usage) -->
+<!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
 
 <script>
-  // Firebase configuration
   const firebaseConfig = {
     apiKey: "AIzaSyBOd5NZdZgOHXUmTY0d5h9bdTmSdDaVZ8Q",
     authDomain: "st-john-table-plan.firebaseapp.com",
@@ -361,7 +422,6 @@
     appId: "1:192130771210:web:a3ec325bc744a33eaf72f3"
   };
 
-  // Initialize Firebase
   firebase.initializeApp(firebaseConfig);
   const db = firebase.database();
   const dataRef = db.ref('tablePlan');
@@ -371,7 +431,6 @@
 
   let data = null;
   let activeTable = null;
-  let isWriting = false; // prevent echo loops
 
   function defaultData() {
     const tables = [];
@@ -379,31 +438,39 @@
       tables.push({
         id: i,
         name: `Table ${i + 1}`,
-        seats: Array(SEATS_PER_TABLE).fill('')
+        seats: Array(SEATS_PER_TABLE).fill(''),
+        statuses: Array(SEATS_PER_TABLE).fill('empty')
       });
     }
     return { tables };
   }
 
-  // Listen for real-time updates from Firebase
+  // Migrate old data that doesn't have statuses
+  function migrateData(val) {
+    val.tables.forEach(t => {
+      if (!t.statuses) {
+        t.statuses = t.seats.map(s => s ? 'confirmed' : 'empty');
+      }
+      // Ensure arrays are full length
+      while (t.statuses.length < SEATS_PER_TABLE) t.statuses.push('empty');
+      while (t.seats.length < SEATS_PER_TABLE) t.seats.push('');
+    });
+    return val;
+  }
+
   dataRef.on('value', (snapshot) => {
     const val = snapshot.val();
     if (val && val.tables && val.tables.length === NUM_TABLES) {
-      data = val;
+      data = migrateData(val);
     } else {
-      // First time — initialize the database
       data = defaultData();
       dataRef.set(data);
     }
     renderFloorPlan();
-    // Update panel if open
-    if (activeTable !== null) {
-      refreshPanel();
-    }
+    if (activeTable !== null) refreshPanel();
     updateSyncStatus(true);
   });
 
-  // Connection status
   const connRef = firebase.database().ref('.info/connected');
   connRef.on('value', (snap) => {
     updateSyncStatus(snap.val() === true);
@@ -421,18 +488,14 @@
   }
 
   function saveData() {
-    if (data) {
-      dataRef.set(data);
-    }
+    if (data) dataRef.set(data);
   }
 
-  // Layout based on the Smithfield floor plan
   function renderFloorPlan() {
     if (!data) return;
     const container = document.getElementById('floor-plan');
     container.innerHTML = '';
 
-    // Room labels
     const labels = [
       { text: '↑ TO THE BAR', x: 500, y: 20 },
       { text: 'KITCHEN', x: 900, y: 780 },
@@ -471,7 +534,7 @@
         const topRow = document.createElement('div');
         topRow.className = 'seat-row';
         for (let s = 0; s < 5; s++) {
-          topRow.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+          topRow.appendChild(createSeat(cfg.idx, s, table.seats[s], table.statuses[s]));
         }
         unit.appendChild(topRow);
 
@@ -486,7 +549,7 @@
         const botRow = document.createElement('div');
         botRow.className = 'seat-row';
         for (let s = 5; s < 10; s++) {
-          botRow.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+          botRow.appendChild(createSeat(cfg.idx, s, table.seats[s], table.statuses[s]));
         }
         unit.appendChild(botRow);
 
@@ -494,7 +557,7 @@
         const leftCol = document.createElement('div');
         leftCol.className = 'seat-row';
         for (let s = 0; s < 5; s++) {
-          leftCol.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+          leftCol.appendChild(createSeat(cfg.idx, s, table.seats[s], table.statuses[s]));
         }
         unit.appendChild(leftCol);
 
@@ -509,7 +572,7 @@
         const rightCol = document.createElement('div');
         rightCol.className = 'seat-row';
         for (let s = 5; s < 10; s++) {
-          rightCol.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+          rightCol.appendChild(createSeat(cfg.idx, s, table.seats[s], table.statuses[s]));
         }
         unit.appendChild(rightCol);
       }
@@ -520,9 +583,9 @@
     renderStats();
   }
 
-  function createSeat(tableIdx, seatIdx, guest) {
+  function createSeat(tableIdx, seatIdx, guest, status) {
     const seat = document.createElement('div');
-    seat.className = 'seat' + (guest ? ' occupied' : ' empty');
+    seat.className = 'seat status-' + (status || 'empty');
     seat.textContent = guest ? getInitials(guest) : '';
     seat.title = guest || `Seat ${seatIdx + 1} (empty)`;
     seat.onclick = (e) => { e.stopPropagation(); openPanel(tableIdx, seatIdx); };
@@ -540,12 +603,20 @@
   function renderStats() {
     if (!data) return;
     const total = NUM_TABLES * SEATS_PER_TABLE;
-    const filled = data.tables.reduce((sum, t) => sum + t.seats.filter(s => s).length, 0);
+    let confirmed = 0, potential = 0, empty = 0;
+    data.tables.forEach(t => {
+      t.statuses.forEach(s => {
+        if (s === 'confirmed') confirmed++;
+        else if (s === 'potential') potential++;
+        else empty++;
+      });
+    });
+
     document.getElementById('stats').innerHTML = `
       <span>🪑 Total Seats: <strong>${total}</strong></span>
-      <span>👤 Assigned: <strong>${filled}</strong></span>
-      <span>⬜ Available: <strong>${total - filled}</strong></span>
-      <span>🍽️ Tables: <strong>${NUM_TABLES}</strong></span>
+      <span>🟢 Confirmed: <strong>${confirmed}</strong></span>
+      <span>🟠 Potential: <strong>${potential}</strong></span>
+      <span>⬜ Empty: <strong>${empty}</strong></span>
     `;
   }
 
@@ -560,12 +631,18 @@
     list.innerHTML = '';
 
     table.seats.forEach((guest, sIdx) => {
+      const status = table.statuses[sIdx] || 'empty';
       const li = document.createElement('li');
       li.className = 'seat-item';
       li.innerHTML = `
         <span class="seat-num">${sIdx + 1}</span>
         <input type="text" value="${escAttr(guest)}" placeholder="Guest name..."
                data-seat="${sIdx}" oninput="updateSeat(${sIdx}, this.value)">
+        <select data-seat-status="${sIdx}" class="status-${status}" onchange="updateStatus(${sIdx}, this.value, this)">
+          <option value="empty"${status === 'empty' ? ' selected' : ''}>Empty</option>
+          <option value="potential"${status === 'potential' ? ' selected' : ''}>Potential</option>
+          <option value="confirmed"${status === 'confirmed' ? ' selected' : ''}>Confirmed</option>
+        </select>
       `;
       list.appendChild(li);
     });
@@ -587,12 +664,21 @@
     document.getElementById('panel-title').textContent = table.name;
     document.getElementById('table-name-input').value = table.name;
 
-    // Update input values without losing focus
-    const inputs = document.querySelectorAll('#seat-list input');
+    const inputs = document.querySelectorAll('#seat-list input[data-seat]');
     inputs.forEach(input => {
       const sIdx = parseInt(input.dataset.seat);
       if (document.activeElement !== input) {
         input.value = table.seats[sIdx] || '';
+      }
+    });
+
+    const selects = document.querySelectorAll('#seat-list select[data-seat-status]');
+    selects.forEach(sel => {
+      const sIdx = parseInt(sel.dataset.seatStatus);
+      const status = table.statuses[sIdx] || 'empty';
+      if (document.activeElement !== sel) {
+        sel.value = status;
+        sel.className = 'status-' + status;
       }
     });
   }
@@ -606,8 +692,14 @@
   function updateSeat(seatIdx, value) {
     if (activeTable === null || !data) return;
     data.tables[activeTable].seats[seatIdx] = value.trim();
-    // Write only the specific seat to reduce conflicts
     dataRef.child(`tables/${activeTable}/seats/${seatIdx}`).set(value.trim());
+  }
+
+  function updateStatus(seatIdx, value, selectEl) {
+    if (activeTable === null || !data) return;
+    data.tables[activeTable].statuses[seatIdx] = value;
+    selectEl.className = 'status-' + value;
+    dataRef.child(`tables/${activeTable}/statuses/${seatIdx}`).set(value);
   }
 
   function updateTableName() {
@@ -621,8 +713,11 @@
   }
 
   function clearAll() {
-    if (!confirm('Clear all guest names from all tables? This cannot be undone.')) return;
-    data.tables.forEach(t => t.seats.fill(''));
+    if (!confirm('Clear all guest names and statuses from all tables? This cannot be undone.')) return;
+    data.tables.forEach(t => {
+      t.seats.fill('');
+      t.statuses.fill('empty');
+    });
     saveData();
     if (activeTable !== null) refreshPanel();
   }
