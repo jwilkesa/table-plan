@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wedding Table Plan — Smithfield</title>
+  <style>
+    :root {
+      --primary: #b76e79;
+      --primary-light: #f2d7db;
+      --primary-dark: #8c4f58;
+      --bg: #faf7f5;
+      --card: #ffffff;
+      --text: #3a3a3a;
+      --text-light: #777;
+      --border: #e8e0dc;
+      --radius: 10px;
+      --shadow: 0 2px 12px rgba(0,0,0,0.06);
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white;
+      padding: 1.2rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    header h1 { font-size: 1.5rem; font-weight: 600; }
+    header h1 span { font-weight: 300; opacity: 0.85; }
+
+    .header-actions { display: flex; gap: 0.5rem; align-items: center; }
+
+    .sync-status {
+      font-size: 0.75rem;
+      padding: 0.3rem 0.6rem;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    .sync-status.connected { background: #d4edda; color: #155724; }
+    .sync-status.disconnected { background: #f8d7da; color: #721c24; }
+
+    .btn {
+      padding: 0.5rem 1rem;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: all 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+
+    .btn-secondary {
+      background: white;
+      color: var(--primary);
+      border: 1px solid var(--primary-light);
+    }
+    .btn-secondary:hover { background: var(--primary-light); }
+
+    .stats {
+      display: flex;
+      gap: 1.5rem;
+      padding: 1rem 2rem;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.85rem;
+    }
+
+    .stats span { color: var(--text-light); }
+    .stats strong { color: var(--primary-dark); }
+
+    /* Floor plan */
+    .floor-plan-container {
+      overflow: auto;
+      padding: 2rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .floor-plan {
+      position: relative;
+      width: 1100px;
+      height: 850px;
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    /* Room labels */
+    .room-label {
+      position: absolute;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: var(--text-light);
+    }
+
+    /* Table with seats */
+    .table-unit {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    .seat-row {
+      display: flex;
+      gap: 2px;
+    }
+
+    .seat {
+      width: 36px;
+      height: 28px;
+      border: 1.5px solid #999;
+      background: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.5rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+      line-height: 1.1;
+      overflow: hidden;
+      padding: 1px;
+    }
+
+    .seat:hover {
+      border-color: var(--primary);
+      background: var(--primary-light);
+      transform: scale(1.1);
+      z-index: 10;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    .seat.occupied {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary-dark);
+      font-weight: 600;
+    }
+
+    .seat.empty {
+      color: #ccc;
+    }
+
+    .table-body {
+      background: #f0ebe7;
+      border: 2px solid #999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.7rem;
+      color: var(--text);
+      text-align: center;
+      padding: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .table-body:hover {
+      border-color: var(--primary);
+      background: var(--primary-light);
+    }
+
+    .table-body.main-table {
+      background: linear-gradient(135deg, var(--primary-light), #f9e8eb);
+      border-color: var(--primary);
+      border-width: 3px;
+    }
+
+    /* Table 1 (main) is vertical with seats on left and right */
+    .table-unit.vertical .seat-row {
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .table-unit.vertical {
+      flex-direction: row;
+    }
+
+    .table-unit.vertical .seat {
+      width: 28px;
+      height: 36px;
+    }
+
+    /* Edit panel */
+    .edit-panel {
+      position: fixed;
+      top: 0;
+      right: -420px;
+      width: 400px;
+      height: 100vh;
+      background: var(--card);
+      box-shadow: -4px 0 20px rgba(0,0,0,0.1);
+      z-index: 100;
+      transition: right 0.3s ease;
+      overflow-y: auto;
+      padding: 1.5rem;
+    }
+
+    .edit-panel.open { right: 0; }
+
+    .edit-panel h2 {
+      font-size: 1.2rem;
+      color: var(--primary-dark);
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .edit-panel .close-btn {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: var(--text-light);
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+    }
+
+    .edit-panel .close-btn:hover { background: var(--primary-light); }
+
+    .seat-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .seat-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .seat-item .seat-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--primary-light);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--primary-dark);
+      flex-shrink: 0;
+    }
+
+    .seat-item input {
+      flex: 1;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+
+    .seat-item input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .table-name-input {
+      width: 100%;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: inherit;
+      margin-bottom: 1rem;
+      text-align: center;
+    }
+
+    .table-name-input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.3);
+      z-index: 99;
+    }
+
+    .overlay.active { display: block; }
+
+    @media (max-width: 600px) {
+      .edit-panel { width: 100%; right: -100%; }
+      header { flex-direction: column; gap: 0.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>💍 Table Plan <span>— Smithfield, 80 Pax</span></h1>
+  <div class="header-actions">
+    <span class="sync-status disconnected" id="sync-status">⏳ Connecting...</span>
+    <button class="btn btn-secondary" onclick="clearAll()">�️ Clear All</button>
+    <button class="btn btn-secondary" onclick="exportPlan()">� Export</button>
+  </div>
+</header>
+
+<div class="stats" id="stats"></div>
+
+<div class="floor-plan-container">
+  <div class="floor-plan" id="floor-plan"></div>
+</div>
+
+<div class="overlay" id="overlay" onclick="closePanel()"></div>
+<div class="edit-panel" id="edit-panel">
+  <h2>
+    <span id="panel-title">Table 1</span>
+    <button class="close-btn" onclick="closePanel()">&times;</button>
+  </h2>
+  <input type="text" class="table-name-input" id="table-name-input" placeholder="Table name..." oninput="updateTableName()">
+  <ul class="seat-list" id="seat-list"></ul>
+</div>
+
+<!-- Firebase SDK (compat version for simple usage) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+
+<script>
+  // Firebase configuration
+  const firebaseConfig = {
+    apiKey: "AIzaSyBOd5NZdZgOHXUmTY0d5h9bdTmSdDaVZ8Q",
+    authDomain: "st-john-table-plan.firebaseapp.com",
+    databaseURL: "https://st-john-table-plan-default-rtdb.firebaseio.com",
+    projectId: "st-john-table-plan",
+    storageBucket: "st-john-table-plan.firebasestorage.app",
+    messagingSenderId: "192130771210",
+    appId: "1:192130771210:web:a3ec325bc744a33eaf72f3"
+  };
+
+  // Initialize Firebase
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const dataRef = db.ref('tablePlan');
+
+  const NUM_TABLES = 8;
+  const SEATS_PER_TABLE = 10;
+
+  let data = null;
+  let activeTable = null;
+  let isWriting = false; // prevent echo loops
+
+  function defaultData() {
+    const tables = [];
+    for (let i = 0; i < NUM_TABLES; i++) {
+      tables.push({
+        id: i,
+        name: `Table ${i + 1}`,
+        seats: Array(SEATS_PER_TABLE).fill('')
+      });
+    }
+    return { tables };
+  }
+
+  // Listen for real-time updates from Firebase
+  dataRef.on('value', (snapshot) => {
+    const val = snapshot.val();
+    if (val && val.tables && val.tables.length === NUM_TABLES) {
+      data = val;
+    } else {
+      // First time — initialize the database
+      data = defaultData();
+      dataRef.set(data);
+    }
+    renderFloorPlan();
+    // Update panel if open
+    if (activeTable !== null) {
+      refreshPanel();
+    }
+    updateSyncStatus(true);
+  });
+
+  // Connection status
+  const connRef = firebase.database().ref('.info/connected');
+  connRef.on('value', (snap) => {
+    updateSyncStatus(snap.val() === true);
+  });
+
+  function updateSyncStatus(connected) {
+    const el = document.getElementById('sync-status');
+    if (connected) {
+      el.textContent = '🟢 Synced';
+      el.className = 'sync-status connected';
+    } else {
+      el.textContent = '🔴 Offline';
+      el.className = 'sync-status disconnected';
+    }
+  }
+
+  function saveData() {
+    if (data) {
+      dataRef.set(data);
+    }
+  }
+
+  // Layout based on the Smithfield floor plan
+  function renderFloorPlan() {
+    if (!data) return;
+    const container = document.getElementById('floor-plan');
+    container.innerHTML = '';
+
+    // Room labels
+    const labels = [
+      { text: '↑ TO THE BAR', x: 500, y: 20 },
+      { text: 'KITCHEN', x: 900, y: 780 },
+      { text: 'STAIRS', x: 30, y: 780 },
+      { text: 'PDR', x: 500, y: 810 }
+    ];
+
+    labels.forEach(l => {
+      const lbl = document.createElement('div');
+      lbl.className = 'room-label';
+      lbl.style.left = l.x + 'px';
+      lbl.style.top = l.y + 'px';
+      lbl.textContent = l.text;
+      container.appendChild(lbl);
+    });
+
+    const tableConfigs = [
+      { idx: 0, x: 460, y: 310, orientation: 'vertical' },
+      { idx: 1, x: 60, y: 600, orientation: 'horizontal' },
+      { idx: 2, x: 60, y: 440, orientation: 'horizontal' },
+      { idx: 3, x: 60, y: 280, orientation: 'horizontal' },
+      { idx: 4, x: 60, y: 120, orientation: 'horizontal' },
+      { idx: 5, x: 820, y: 120, orientation: 'horizontal' },
+      { idx: 6, x: 820, y: 310, orientation: 'horizontal' },
+      { idx: 7, x: 820, y: 500, orientation: 'horizontal' },
+    ];
+
+    tableConfigs.forEach(cfg => {
+      const table = data.tables[cfg.idx];
+      const unit = document.createElement('div');
+      unit.className = 'table-unit' + (cfg.orientation === 'vertical' ? ' vertical' : '');
+      unit.style.left = cfg.x + 'px';
+      unit.style.top = cfg.y + 'px';
+
+      if (cfg.orientation === 'horizontal') {
+        const topRow = document.createElement('div');
+        topRow.className = 'seat-row';
+        for (let s = 0; s < 5; s++) {
+          topRow.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+        }
+        unit.appendChild(topRow);
+
+        const body = document.createElement('div');
+        body.className = 'table-body';
+        body.style.width = '190px';
+        body.style.height = '50px';
+        body.innerHTML = `${escHtml(table.name)}<br><span style="font-weight:400;font-size:0.6rem;color:var(--text-light)">10 pax</span>`;
+        body.onclick = () => openPanel(cfg.idx);
+        unit.appendChild(body);
+
+        const botRow = document.createElement('div');
+        botRow.className = 'seat-row';
+        for (let s = 5; s < 10; s++) {
+          botRow.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+        }
+        unit.appendChild(botRow);
+
+      } else {
+        const leftCol = document.createElement('div');
+        leftCol.className = 'seat-row';
+        for (let s = 0; s < 5; s++) {
+          leftCol.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+        }
+        unit.appendChild(leftCol);
+
+        const body = document.createElement('div');
+        body.className = 'table-body main-table';
+        body.style.width = '80px';
+        body.style.height = '200px';
+        body.innerHTML = `${escHtml(table.name)}<br><span style="font-weight:400;font-size:0.6rem;color:var(--text-light)">10 pax</span>`;
+        body.onclick = () => openPanel(cfg.idx);
+        unit.appendChild(body);
+
+        const rightCol = document.createElement('div');
+        rightCol.className = 'seat-row';
+        for (let s = 5; s < 10; s++) {
+          rightCol.appendChild(createSeat(cfg.idx, s, table.seats[s]));
+        }
+        unit.appendChild(rightCol);
+      }
+
+      container.appendChild(unit);
+    });
+
+    renderStats();
+  }
+
+  function createSeat(tableIdx, seatIdx, guest) {
+    const seat = document.createElement('div');
+    seat.className = 'seat' + (guest ? ' occupied' : ' empty');
+    seat.textContent = guest ? getInitials(guest) : '';
+    seat.title = guest || `Seat ${seatIdx + 1} (empty)`;
+    seat.onclick = (e) => { e.stopPropagation(); openPanel(tableIdx, seatIdx); };
+    return seat;
+  }
+
+  function getInitials(name) {
+    return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2);
+  }
+
+  function escHtml(str) {
+    return (str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function renderStats() {
+    if (!data) return;
+    const total = NUM_TABLES * SEATS_PER_TABLE;
+    const filled = data.tables.reduce((sum, t) => sum + t.seats.filter(s => s).length, 0);
+    document.getElementById('stats').innerHTML = `
+      <span>🪑 Total Seats: <strong>${total}</strong></span>
+      <span>👤 Assigned: <strong>${filled}</strong></span>
+      <span>⬜ Available: <strong>${total - filled}</strong></span>
+      <span>🍽️ Tables: <strong>${NUM_TABLES}</strong></span>
+    `;
+  }
+
+  function openPanel(tableIdx, focusSeat) {
+    activeTable = tableIdx;
+    const table = data.tables[tableIdx];
+
+    document.getElementById('panel-title').textContent = table.name;
+    document.getElementById('table-name-input').value = table.name;
+
+    const list = document.getElementById('seat-list');
+    list.innerHTML = '';
+
+    table.seats.forEach((guest, sIdx) => {
+      const li = document.createElement('li');
+      li.className = 'seat-item';
+      li.innerHTML = `
+        <span class="seat-num">${sIdx + 1}</span>
+        <input type="text" value="${escAttr(guest)}" placeholder="Guest name..."
+               data-seat="${sIdx}" oninput="updateSeat(${sIdx}, this.value)">
+      `;
+      list.appendChild(li);
+    });
+
+    document.getElementById('edit-panel').classList.add('open');
+    document.getElementById('overlay').classList.add('active');
+
+    if (focusSeat !== undefined) {
+      setTimeout(() => {
+        const input = list.querySelector(`input[data-seat="${focusSeat}"]`);
+        if (input) input.focus();
+      }, 350);
+    }
+  }
+
+  function refreshPanel() {
+    if (activeTable === null || !data) return;
+    const table = data.tables[activeTable];
+    document.getElementById('panel-title').textContent = table.name;
+    document.getElementById('table-name-input').value = table.name;
+
+    // Update input values without losing focus
+    const inputs = document.querySelectorAll('#seat-list input');
+    inputs.forEach(input => {
+      const sIdx = parseInt(input.dataset.seat);
+      if (document.activeElement !== input) {
+        input.value = table.seats[sIdx] || '';
+      }
+    });
+  }
+
+  function closePanel() {
+    document.getElementById('edit-panel').classList.remove('open');
+    document.getElementById('overlay').classList.remove('active');
+    activeTable = null;
+  }
+
+  function updateSeat(seatIdx, value) {
+    if (activeTable === null || !data) return;
+    data.tables[activeTable].seats[seatIdx] = value.trim();
+    // Write only the specific seat to reduce conflicts
+    dataRef.child(`tables/${activeTable}/seats/${seatIdx}`).set(value.trim());
+  }
+
+  function updateTableName() {
+    if (activeTable === null || !data) return;
+    const name = document.getElementById('table-name-input').value.trim();
+    if (name) {
+      data.tables[activeTable].name = name;
+      document.getElementById('panel-title').textContent = name;
+      dataRef.child(`tables/${activeTable}/name`).set(name);
+    }
+  }
+
+  function clearAll() {
+    if (!confirm('Clear all guest names from all tables? This cannot be undone.')) return;
+    data.tables.forEach(t => t.seats.fill(''));
+    saveData();
+    if (activeTable !== null) refreshPanel();
+  }
+
+  function exportPlan() {
+    const json = JSON.stringify(data, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'wedding-table-plan.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function escAttr(str) {
+    return (str || '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+</script>
+
+</body>
+</html>
